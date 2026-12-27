@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Disk Cleaner</title>
+<link rel="stylesheet" href="style.css">
+<script>
+  // pick the theme before anything paints, to avoid a flash
+  (function () {
+    var t = localStorage.getItem("dc-theme");
+    if (!t) t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    document.documentElement.dataset.theme = t;
+  })();
+</script>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark" data-icon="sparkles"></div>
+      <div>
+        <div class="brand-name">Disk Cleaner</div>
+        <div class="brand-sub" id="version"></div>
+      </div>
+    </div>
+    <nav class="nav" id="nav">
+      <button data-page="clean" class="active"><span data-icon="sparkles"></span>Smart Clean</button>
+      <button data-page="map"><span data-icon="grid"></span>Disk Map</button>
+      <button data-page="files"><span data-icon="files"></span>Big &amp; Old Files</button>
+      <button data-page="system"><span data-icon="cpu"></span>System Space</button>
+    </nav>
+    <div class="side-foot">
+      <div class="side-drive" id="side-drive"></div>
+      <div id="side-admin"></div>
+      <div class="side-actions">
+        <button class="btn sm ghost" id="theme-btn" title="Switch light / dark"><span data-icon="moon"></span>Theme</button>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <!-- ======================================================== Smart Clean -->
+    <section class="page active" id="page-clean">
+      <div class="page-head">
+        <div>
+          <h1>Smart Clean</h1>
+          <p>Junk that is safe to remove, found and cleaned in one click. Your own files are never touched.</p>
+        </div>
+        <div class="spacer"></div>
+        <div class="actions"><button class="btn" id="clean-rescan"><span data-icon="refresh"></span>Check again</button></div>
+      </div>
+      <div class="card hero" id="clean-hero"></div>
+      <div id="clean-banner"></div>
+      <div id="clean-result"></div>
+      <div id="clean-groups"></div>
+      <div class="section-title">More ways to free space</div>
+      <div class="shortcuts">
+        <div class="card shortcut" data-go="map"><div class="cat-icon system" data-icon="grid"></div><div><b>See what's taking space</b><span>Scan a drive and explore it as a map, biggest folders first.</span></div></div>
+        <div class="card shortcut" data-go="files"><div class="cat-icon apps" data-icon="files"></div><div><b>Find big &amp; old files</b><span>Old videos, installers, disk images and duplicate copies.</span></div></div>
+        <div class="card shortcut" data-go="system"><div class="cat-icon dev" data-icon="cpu"></div><div><b>Reclaim system space</b><span>Hibernation, restore points, update leftovers, WSL disks.</span></div></div>
+      </div>
+    </section>
+
+    <!-- ======================================================== Disk Map -->
+    <section class="page" id="page-map">
+      <div class="page-head">
+        <div>
+          <h1>Disk Map</h1>
+          <p>Every folder, biggest first. Colours show whether something is safe to delete.</p>
+        </div>
+      </div>
+      <div class="card scanbar" id="scanbar"></div>
+      <div id="map-body"></div>
+    </section>
+
+    <!-- ======================================================== Files -->
+    <section class="page" id="page-files">
+      <div class="page-head">
+        <div>
+          <h1>Big &amp; Old Files</h1>
+          <p>Large files, files you haven't opened in a long time, duplicate copies and old project folders.</p>
+        </div>
+      </div>
+      <div class="tabs" id="files-tabs">
+        <button data-tab="big" class="on"><span data-icon="file"></span>Large &amp; old files</button>
+        <button data-tab="dup"><span data-icon="copy"></span>Duplicates</button>
+        <button data-tab="dev"><span data-icon="code"></span>Project folders</button>
+      </div>
+      <div id="files-body"></div>
+    </section>
+
+    <!-- ======================================================== System -->
+    <section class="page" id="page-system">
+      <div class="page-head">
+        <div>
+          <h1>System Space</h1>
+          <p>Space Windows uses for itself, reclaimed the supported way. Each action explains what it changes first.</p>
+        </div>
+        <div class="spacer"></div>
+        <div class="actions"><button class="btn" id="sys-refresh"><span data-icon="refresh"></span>Refresh</button></div>
+      </div>
+      <div id="sys-admin"></div>
+      <div class="fix-grid" id="fix-grid"></div>
+      <div class="section-title">Everything else using space <span class="count" id="space-count"></span></div>
+      <div class="card" id="space-list"></div>
+    </section>
+  </main>
+</div>
+
+<div class="selbar" id="selbar"></div>
+<div class="toasts" id="toasts"></div>
+<div class="tooltip hidden" id="tooltip"></div>
+<div id="modal-root"></div>
+<script src="app.js"></script>
+</body>
+</html>

@@ -14,6 +14,22 @@ def make_file(path, size):
         f.write(b"x" * size)
 
 
+def make_dir_link(target, link):
+    """A symlink, or on Windows without the symlink privilege a junction
+    (which needs no special rights and is treated the same by the app)."""
+    try:
+        os.symlink(target, link, target_is_directory=True)
+    except OSError:
+        if os.name != "nt":
+            raise
+        import _winapi
+        _winapi.CreateJunction(target, link)
+
+
+def is_dir_link(path):
+    return os.path.islink(path) or getattr(os.path, "isjunction", lambda p: False)(path)
+
+
 class ScanTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
@@ -27,7 +43,7 @@ class ScanTests(unittest.TestCase):
         make_file(os.path.join(t, "root.txt"), 10)
         for i in range(core.TOP_FILES_PER_DIR + 5):
             make_file(os.path.join(t, "many", f"f{i:03}.dat"), i + 1)
-        os.symlink(os.path.join(t, "big"), os.path.join(t, "link_to_big"))
+        make_dir_link(os.path.join(t, "big"), os.path.join(t, "link_to_big"))
 
     def tearDown(self):
         core.delete_permanently(self.tmp)
@@ -102,7 +118,7 @@ class ScanTests(unittest.TestCase):
         self.assertEqual(root.size, before - 100_000)
         self.assertNotIn(big, root.children)
         # the symlink that pointed at it is still there but dangling
-        self.assertTrue(os.path.islink(os.path.join(self.tmp, "link_to_big")))
+        self.assertTrue(is_dir_link(os.path.join(self.tmp, "link_to_big")))
 
     def test_delete_symlink_removes_only_link(self):
         link = os.path.join(self.tmp, "link_to_big")

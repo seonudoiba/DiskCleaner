@@ -36,6 +36,7 @@ CLOUD_ONLY_MASK = (FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_RECALL_ON_OPEN
                    | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS)
 
 TOP_FILES_PER_DIR = 40  # largest files kept per folder for display
+BIG_FILE_MIN = 1024 * 1024  # files this big are also kept in Scanner.big_files
 
 
 # --------------------------------------------------------------------------
@@ -93,6 +94,7 @@ class Node:
     errors: int = 0              # folders we could not read (recursive)
     denied_self: bool = False    # this folder itself could not be listed
     is_link: bool = False        # junction / symlink, not followed
+    mtime: float = 0.0           # last modified time of the folder itself
 
     def largest_files(self):
         return sorted(self.top_files, reverse=True)
@@ -101,6 +103,16 @@ class Node:
         """(count, bytes) of files not in top_files."""
         shown = sum(s for s, _ in self.top_files)
         return self.files_count - len(self.top_files), self.files_size - shown
+
+
+@dataclass
+class BigFile:
+    """A large file found by the scan (for the big / old / duplicate finders)."""
+    path: str
+    name: str
+    size: int
+    mtime: float
+    node: "Node"     # the folder it is in
 
 
 @dataclass
@@ -130,6 +142,8 @@ class Scanner:
         self._cancel = threading.Event()
         self._lock = threading.Lock()
         self._last_progress = 0.0
+        # every file of BIG_FILE_MIN or more: BigFile records
+        self.big_files: list = []
 
     def cancel(self):
         self._cancel.set()
@@ -159,6 +173,7 @@ class Scanner:
         nbytes = 0
         err = 0
         heap = []
+        bigs = []
         try:
             with os.scandir(long_path(node.path)) as it:
                 for entry in it:
@@ -175,7 +190,7 @@ class Scanner:
                     child_path = os.path.join(node.path, entry.name)
                     if is_dir or (is_link and _entry_is_dir(entry)):
                         child = Node(child_path, entry.name, parent=node,
-                                     is_link=is_link)
+                                     is_link=is_link, mtime=st.st_mtime)
                         node.children.append(child)
                         if not is_link:
                             subdirs.append(child)
@@ -188,6 +203,8 @@ class Scanner:
                         size = 0
                     files += 1
                     nbytes += size
+                    if size >= BIG_FILE_MIN:
+                        bigs.append(BigFile(child_path, entry.name, size, st.st_mtime, node))
                     item = (size, entry.name)
                     if len(heap) < TOP_FILES_PER_DIR:
                         heapq.heappush(heap, item)
@@ -203,6 +220,9 @@ class Scanner:
         node.files_size = nbytes
         node.top_files = heap
         node.errors = err
+        if bigs:
+            with self._lock:
+                self.big_files.extend(bigs)
         self._tick(node.path, files, nbytes, err)
         return subdirs
 
@@ -215,6 +235,10 @@ class Scanner:
     def run(self) -> Node:
         name = self.root_path
         root = Node(self.root_path, name)
+        try:
+            root.mtime = os.stat(long_path(self.root_path)).st_mtime
+        except OSError:
+            pass
         top = self._list_dir(root)
         if top:
             with ThreadPoolExecutor(max_workers=self.workers) as pool:
@@ -301,6 +325,46 @@ def detach(node: Node):
         a.cloud_bytes -= node.cloud_bytes
         a.errors -= node.errors
         a = a.parent
+
+
+def remove_file(node: Node, name: str, size: int):
+    """Remove a deleted file from the tree and fix parent totals."""
+    node.top_files = [x for x in node.top_files if x[1] != name]
+    heapq.heapify(node.top_files)
+    node.files_count -= 1
+    node.files_size -= size
+    a = node
+    while a is not None:
+        a.size -= size
+        a.file_total -= 1
+        a = a.parent
+
+
+def find_in_tree(root: Node, path: str):
+    """Locate path in a scanned tree.
+
+    Returns ("dir", Node), ("file", parent Node, name) or None.
+    """
+    target = norm(path)
+    base = norm(root.path)
+    if target == base:
+        return ("dir", root)
+    if not target.startswith(base.rstrip("\\/") + os.sep):
+        return None
+    parts = [p for p in target[len(base):].split(os.sep) if p]
+    node = root
+    for i, part in enumerate(parts):
+        nxt = None
+        for c in node.children:
+            if os.path.normcase(c.name) == part:
+                nxt = c
+                break
+        if nxt is None:
+            if i == len(parts) - 1:
+                return ("file", node, os.path.basename(os.path.normpath(path)))
+            return None
+        node = nxt
+    return ("dir", node)
 
 
 def drop_nested(targets):
@@ -896,6 +960,7 @@ def culprit_definitions(env=None):
 
 def _find_vhdx(folders, cancel=None, max_depth=6):
     found = []
+    seen = set()
     for base in folders:
         if not os.path.isdir(base):
             continue
@@ -912,8 +977,11 @@ def _find_vhdx(folders, cancel=None, max_depth=6):
                                 if depth < max_depth:
                                     stack.append((os.path.join(d, e.name), depth + 1))
                             elif e.name.lower().endswith((".vhdx", ".vhd", ".vmdk", ".vdi", ".img")):
-                                found.append((os.path.join(d, e.name),
-                                              e.stat(follow_symlinks=False).st_size))
+                                p = os.path.join(d, e.name)
+                                if norm(p) in seen:   # the search folders can overlap
+                                    continue
+                                seen.add(norm(p))
+                                found.append((p, e.stat(follow_symlinks=False).st_size))
                         except OSError:
                             continue
             except OSError:
