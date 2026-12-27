@@ -1,6 +1,6 @@
 [package]
 name = "disk-cleaner"
-version = "2.1.0"
+version = "2.1.1"
 edition = "2021"
 description = "See what is filling your disk and clean it up safely"
 license = "MIT"

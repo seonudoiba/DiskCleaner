@@ -461,7 +461,7 @@ button, input, select { font: inherit; color: inherit; }
 .table .c-items { width: 90px; text-align: right; }
 .table .c-date { width: 120px; }
 .table .c-type { width: 100px; }
-.table .c-act { width: 48px; text-align: right; }
+.table .c-act { width: 84px; white-space: nowrap; text-align: right; }
 .name-cell { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .name-cell .ico { width: 28px; height: 28px; border-radius: var(--radius-sm); display: grid; place-items: center; flex: none; background: var(--hover); color: var(--muted); }
 .name-cell .ico svg { width: 15px; height: 15px; }
@@ -526,7 +526,7 @@ tr:hover .row-act { opacity: 1; }
 .dup-group { margin-bottom: 10px; overflow: hidden; }
 .dup-head { display: flex; align-items: center; gap: 12px; padding: 9px 16px; background: var(--panel-2); border-bottom: 1px solid var(--border); }
 .dup-head .nm { font-weight: 600; min-width: 0; }
-.dup-row { display: grid; grid-template-columns: 16px 1fr 120px 70px 36px; gap: 12px; align-items: center; padding: 7px 16px; border-bottom: 1px solid var(--border); }
+.dup-row { display: grid; grid-template-columns: 16px 1fr 120px 70px 72px; gap: 12px; align-items: center; padding: 7px 16px; border-bottom: 1px solid var(--border); }
 .dup-row:last-child { border-bottom: 0; }
 .dup-row:hover { background: var(--panel-2); }
 .dup-row .p { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
@@ -603,3 +603,7 @@ tr:hover .row-act { opacity: 1; }
 .toast.bad svg { color: var(--dont); }
 .toast.info svg { color: var(--accent); }
 .toast .grow { line-height: 1.4; }
+
+/* "Ask AI" question button on file rows: always visible but quiet, so people find it */
+.ask-act { opacity: .55; transition: opacity .1s; }
+tr:hover .ask-act, .dup-row:hover .ask-act, .ask-act:focus-visible { opacity: 1; }

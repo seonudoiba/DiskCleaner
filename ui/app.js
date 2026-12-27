@@ -52,7 +52,7 @@ const call = async (name, ...args) => {
   }
 };
 
-async function copy(text, what = "Copied") {
+async function copy(text, what = "Copied", tip = "") {
   try {
     await navigator.clipboard.writeText(text);
   } catch {
@@ -60,7 +60,7 @@ async function copy(text, what = "Copied") {
     t.value = text; document.body.appendChild(t); t.select();
     document.execCommand("copy"); t.remove();
   }
-  toast("ok", `${what} to the clipboard.`);
+  toast("ok", `${what} to the clipboard.${tip ? " " + tip : ""}`);
 }
 
 // ================================================================ icons
@@ -75,6 +75,7 @@ const ICONS = {
   trash: "M3 6h18 M8 6V4h8v2 M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6 M10 11v6 M14 11v6",
   recycle: "M3 7v6h6 M3 13a9 9 0 1 0 3-7.7L3 8",
   open: "M15 3h6v6 M10 14L21 3 M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6",
+  ask: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z M9.5 8.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5 M12 15h.01",
   copy: "M9 9h11v11H9z M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1",
   check: "M20 6L9 17l-5-5",
   x: "M18 6L6 18 M6 6l12 12",
@@ -221,6 +222,9 @@ const A = {};
 document.addEventListener("click", (e) => {
   const t = e.target.closest("[data-act]");
   if (!t || t.tagName === "INPUT") return;
+  // A click on a checkbox inside a clickable row: let the label tick its box (its change event does the work).
+  const box = e.target.closest(".check");
+  if (box && t.contains(box)) return;
   const f = A[t.dataset.act];
   if (f) { e.preventDefault(); f(t, e); }
 });
@@ -243,6 +247,44 @@ A["restart-admin"] = async () => {
 };
 A["open-path"] = (t) => call("open_path", t.dataset.path);
 A["copy-path"] = (t) => copy(t.dataset.path, "Path copied");
+
+// ---- "Ask AI" prompt: a ready-made question about one file or folder, to paste into any AI chat
+function askPrompt(it, extra = []) {
+  const isDir = it.kind === "dir" || it.isDir;
+  const adv = it.advice || {};
+  const facts = [
+    `Name: ${it.name}`,
+    `Full path: ${it.path}`,
+    `Kind: ${isDir ? "folder" : "file"}${!isDir && it.type && it.type !== "other" && TYPE_NAME[it.type] ? ` (${TYPE_NAME[it.type]})` : ""}`,
+    `Size: ${fmt(it.size)}`,
+    ...(it.mtime ? [`Last modified: ${dateStr(it.mtime)}`] : []),
+    ...extra,
+    ...(adv.level ? [`My cleanup app rates it: ${adv.container ? "Protected" : levelText(adv.level)}${adv.what ? `. ${adv.what}` : ""}${adv.happens ? ` If deleted: ${adv.happens}` : ""}`] : []),
+  ];
+  return `I'm cleaning up disk space on my Windows PC and found this ${isDir ? "folder" : "file"}. I want to know whether I can delete it.
+
+${facts.join("\n")}
+
+Please answer in plain language:
+1. What is this ${isDir ? "folder" : "file"}, and which program created it or uses it?
+2. Is it safe to delete? Is there anything I should check or close first?
+3. What will happen after I delete it? Will anything stop working, will it come back on its own, and can I get it back if I need it?
+4. If I shouldn't delete it, is there a safer way to free this space (a setting, an uninstaller, or a built-in Windows tool)?`;
+}
+function askItem(t) {
+  const src = t.dataset.src, i = +t.dataset.i;
+  if (src === "big") return [S.files._shown[i]];
+  if (src === "dev") { const r = S.dev._shown[i]; return [{ ...r, isDir: true, mtime: r.lastUsed }, [`Project folder: ${r.project}`]]; }
+  if (src === "dup") { const g = S.dup._shown[i], f = g.files[+t.dataset.f]; return [{ size: g.size, ...f }, [`Copies: this file has ${g.files.length} identical copies on my PC (same content, checked by hash): ${g.files.map((x) => x.path).join("; ")}`]]; }
+  if (src === "map") return [S.map.focus || S.map.data.node];
+  return [];
+}
+A["ask-ai"] = (t) => {
+  const [it, extra] = askItem(t);
+  if (it) copy(askPrompt(it, extra), "Question copied", "Paste it into ChatGPT, Claude or any AI chat.");
+};
+const askBtn = (src, i, more = "") =>
+  `<button class="btn icon sm ghost ask-act" data-act="ask-ai" data-src="${src}" data-i="${i}" ${more} title="Copy a ready-made question to ask an AI what this is and whether it's safe to delete">${icon("ask")}</button>`;
 A["go"] = (t) => showPage(t.dataset.page);
 
 // ================================================================ SMART CLEAN
@@ -744,6 +786,7 @@ function renderDetails() {
     <div class="d-actions">
       <button class="btn sm" data-act="open-path" data-path="${esc(it.path)}">${icon("open")}Open</button>
       <button class="btn sm" data-act="copy-path" data-path="${esc(it.path)}">${icon("copy")}Copy path</button>
+      ${it.kind !== "other" && !isRoot ? `<button class="btn sm full" data-act="ask-ai" data-src="map" data-i="0" title="Copy a ready-made question to ask an AI what this is and whether it's safe to delete">${icon("ask")}Copy question for AI</button>` : ""}
       ${f && f.kind === "dir" && f.id ? `<button class="btn sm full" data-act="map-open" data-id="${f.id}">${icon("grid")}Look inside</button>` : ""}
       ${canDelete ? `<button class="btn sm" data-act="del-focus">${icon("recycle")}Recycle</button>
       <button class="btn sm danger" data-act="del-focus" data-perm="1">${icon("trash")}Delete</button>` : ""}
@@ -965,7 +1008,7 @@ function renderBigList() {
         <td><b class="num">${fmt(r.size)}</b></td>
         <td class="muted" title="${esc(dateStr(r.mtime))}">${ago(r.mtime)}</td>
         <td>${pill(r.advice)}</td>
-        <td class="c-act"><button class="btn icon sm ghost row-act" data-act="open-path" data-path="${esc(r.path)}" title="Show in Explorer">${icon("open")}</button></td></tr>`).join("")}
+        <td class="c-act">${askBtn("big", i)}<button class="btn icon sm ghost row-act" data-act="open-path" data-path="${esc(r.path)}" title="Show in Explorer">${icon("open")}</button></td></tr>`).join("")}
     </tbody></table></div></div>`;
   F._shown = shown;
 }
@@ -1011,7 +1054,7 @@ function renderDup() {
       ${g.files.map((f, fi) => `<div class="dup-row">${check(D.checked.has(f.path), "dup-check", `data-g="${gi}" data-f="${fi}"`)}
         <div class="p" title="${esc(f.path)}"><bdi>${esc(f.path)}</bdi></div><span class="muted" title="${esc(dateStr(f.mtime))}">${ago(f.mtime)}</span>
         <span>${fi === 0 ? `<span class="badge accent">Oldest</span>` : ""}</span>
-        <button class="btn icon sm ghost" data-act="open-path" data-path="${esc(f.path)}" title="Show in Explorer">${icon("open")}</button></div>`).join("")}</div>`).join("")}
+        <span class="row-flex" style="gap:2px">${askBtn("dup", gi, `data-f="${fi}"`)}<button class="btn icon sm ghost" data-act="open-path" data-path="${esc(f.path)}" title="Show in Explorer">${icon("open")}</button></span></div>`).join("")}</div>`).join("")}
     ${D.groups.length > 300 ? `<div class="faint">Showing the 300 sets that waste the most space.</div>` : ""}`;
   D._shown = shown;
 }
@@ -1067,7 +1110,7 @@ async function renderDev() {
         <td><b class="num">${fmt(r.size)}</b></td>
         <td class="muted" title="${esc(dateStr(r.lastUsed))}">${ago(r.lastUsed)}</td>
         <td>${pill(r.advice)}</td>
-        <td class="c-act"><button class="btn icon sm ghost row-act" data-act="open-path" data-path="${esc(r.path)}" title="Open in Explorer">${icon("open")}</button></td></tr>`).join("")}
+        <td class="c-act">${askBtn("dev", i)}<button class="btn icon sm ghost row-act" data-act="open-path" data-path="${esc(r.path)}" title="Open in Explorer">${icon("open")}</button></td></tr>`).join("")}
     </tbody></table></div></div>`;
   V._shown = rows;
 }

@@ -61,6 +61,10 @@ happens if you delete it.
 - **Project folders**: `node_modules`, `vendor`, `target`, `.next`, `.gradle`, `__pycache__`
   and other folders that come back with `npm install`, `composer install` or a build, with
   when the project was last worked on.
+- **Ask an AI about a file**: the question-mark button on each file (and **Copy question
+  for AI** in the Disk Map) copies a ready-made question with the file's name, path, size,
+  date and the app's own rating. Paste it into ChatGPT, Claude or any AI chat to find out what
+  the file is, whether it's safe to delete and what happens after you delete it.
 
 ### System Space
 One-click fixes for space Windows keeps for itself, using Windows' own tools. Each
