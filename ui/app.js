@@ -1,4 +1,4 @@
-/* Disk Cleaner UI. Talks to DiskCleaner.py through window.pywebview.api. */
+/* Disk Cleaner UI. Talks to the Rust side through window.pywebview.api (see bridge.js). */
 "use strict";
 
 // ================================================================ helpers
@@ -65,7 +65,7 @@ async function copy(text, what = "Copied") {
 
 // ================================================================ icons
 const ICONS = {
-  sparkles: "M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z M5 2l.6 1.4L7 4l-1.4.6L5 6l-.6-1.4L3 4l1.4-.6z",
+  clean: "M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 0 0 0-19z M8 12.3l2.7 2.7L16 9.6",
   grid: "M3 3h8v10H3z M13 3h8v6h-8z M13 11h8v10h-8z M3 15h8v6H3z",
   files: "M15 2H8a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7z M15 2v5h5 M3 7v13a2 2 0 0 0 2 2h10",
   file: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6",
@@ -284,15 +284,6 @@ function cleanTotals() {
   return { total, selected, n };
 }
 
-function donut(used, total, label, sub) {
-  const r = 54, c = 2 * Math.PI * r, f = total ? used / total : 0;
-  const col = f > 0.9 ? "var(--dont)" : f > 0.8 ? "var(--caution)" : "var(--accent)";
-  return `<div class="donut"><svg viewBox="0 0 132 132">
-    <circle cx="66" cy="66" r="${r}" fill="none" stroke="var(--hover)" stroke-width="12"/>
-    <circle cx="66" cy="66" r="${r}" fill="none" stroke="${col}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${(c * f).toFixed(1)} ${c.toFixed(1)}" style="transition:stroke-dasharray .6s"/>
-    </svg><div class="center"><div><b>${label}</b><span>${sub}</span></div></div></div>`;
-}
-
 function renderClean() {
   const C = S.clean;
   const sd = S.drives.find((d) => d.path === S.info.systemDrive) || S.drives[0];
@@ -301,21 +292,28 @@ function renderClean() {
   let mid, cta;
   if (C.cleaning) {
     const p = C.cleaning;
-    mid = `<div class="hero-big" style="font-size:28px">Cleaning…</div>
-      <div class="hero-sub">${esc(p.title || "")} <span class="faint">(${(p.index || 0) + 1} of ${p.count || 1})</span></div>
-      <div class="bar" style="margin-top:14px;max-width:420px"><i style="width:${(((p.index || 0) + 0.5) / (p.count || 1)) * 100}%"></i></div>`;
+    mid = `<div class="hero-label">Cleaning</div><div class="hero-big" style="font-size:22px">${esc(p.title || "")}</div>
+      <div class="hero-sub">Item ${(p.index || 0) + 1} of ${p.count || 1}</div>
+      <div class="bar" style="margin-top:12px;max-width:320px"><i style="width:${(((p.index || 0) + 0.5) / (p.count || 1)) * 100}%"></i></div>`;
     cta = `<span class="spinner lg"></span>`;
   } else {
     const looking = C.measuring || !C.cats.length;
-    mid = `<div class="hero-big num">${bn}<small>${bu}</small></div>
-      <div class="hero-sub">${looking ? `<span class="row-flex"><span class="spinner"></span>Looking for junk… found so far</span>` : t.total ? "can be cleaned safely" : "Nothing to clean right now. Nice and tidy."}</div>
-      <div class="hero-meta"><span>Selected <b class="num">${fmt(t.selected)}</b> in ${t.n} item${t.n === 1 ? "" : "s"}</span>
-      ${sd ? `<span>Drive ${esc(driveName(sd.path))}: <b>${fmt(sd.free)}</b> free of ${fmt(sd.total)}</span>` : ""}</div>`;
-    cta = `<button class="btn primary lg" data-act="clean-now" ${t.selected ? "" : "disabled"}>${icon("sparkles")}Clean ${t.selected ? fmt(t.selected) : ""}</button>
+    mid = `<div class="hero-label">Can be cleaned safely</div>
+      <div class="hero-big">${bn}<small>${bu}</small></div>
+      <div class="hero-sub">${looking ? `<span class="row-flex"><span class="spinner"></span>Still looking, found so far</span>` : t.total ? `Selected <b class="num" style="color:var(--text)">${fmt(t.selected)}</b> in ${t.n} item${t.n === 1 ? "" : "s"}` : "Nothing to clean right now."}</div>`;
+    cta = `<button class="btn primary lg" data-act="clean-now" ${t.selected ? "" : "disabled"}>Clean ${t.selected ? fmt(t.selected) : "selected"}</button>
       <span class="faint" style="font-size:12px">Files in use are skipped</span>`;
   }
-  const ring = sd ? donut(sd.used, sd.total, fmt(sd.free), "free") : "";
-  $("#clean-hero").innerHTML = `${ring}<div>${mid}</div><div class="hero-cta">${cta}</div>`;
+  let cap = "";
+  if (sd) {
+    const pct = (v) => (sd.total ? (v / sd.total) * 100 : 0).toFixed(2);
+    const junk = Math.min(t.selected, sd.used);
+    cap = `<div class="capacity"><div class="cap-head"><span>Drive <b>${esc(driveName(sd.path))}</b></span>
+      <span class="muted"><b style="color:var(--text)">${fmt(sd.free)}</b> free of ${fmt(sd.total)}</span></div>
+      <div class="cap-bar"><i class="used" style="width:${pct(sd.used - junk)}%"></i><i class="junk" style="width:${pct(junk)}%"></i></div>
+      <div class="cap-key"><span><i style="background:var(--steel)"></i>Used ${fmt(sd.used)}</span><span><i style="background:var(--safe)"></i>Selected to clean ${fmt(junk)}</span><span><i style="background:var(--hover);outline:1px solid var(--border-strong)"></i>Free</span></div></div>`;
+  }
+  $("#clean-hero").innerHTML = `<div>${mid}</div>${cap || "<div></div>"}<div class="hero-cta">${cta}</div>`;
 
   // admin banner
   const locked = C.cats.filter((c) => c.locked);
@@ -401,9 +399,9 @@ A["clean-now"] = async () => {
     ${recycle ? `<div class="m-check">${icon("alert")}<div>The Recycle Bin will be emptied. You can't restore those items afterwards.</div></div>` : ""}
     ${deps ? `<div class="m-check" style="background:var(--caution-soft)">${icon("alert")}<div>${deps.count} project dependency folder${deps.count > 1 ? "s are" : " is"} deleted. Run npm install, composer install or similar in a project when you go back to it.</div></div>` : ""}`;
   const ok = await modal({
-    icon: "sparkles", title: `Clean ${fmt(total)}?`,
+    icon: "clean", title: `Clean ${fmt(total)}?`,
     text: "These files are deleted permanently. They don't go to the Recycle Bin, because they are junk apps recreate when needed. Files that are in use are skipped.",
-    body, buttons: [{ label: "Cancel", value: false }, { label: `Clean ${fmt(total)}`, cls: "primary", icon: "sparkles", value: true }],
+    body, buttons: [{ label: "Cancel", value: false }, { label: `Clean ${fmt(total)}`, cls: "primary", icon: "clean", value: true }],
   });
   if (!ok) return;
   S.clean.cleaning = { title: "Starting…", index: 0, count: cats.length };

@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Disk Cleaner</title>
+<link rel="icon" href="favicon.png">
 <link rel="stylesheet" href="style.css">
 <script>
   // pick the theme before anything paints, to avoid a flash
@@ -18,14 +19,14 @@
 <div class="app">
   <aside class="sidebar">
     <div class="brand">
-      <div class="brand-mark" data-icon="sparkles"></div>
+      <div class="brand-mark"><svg viewBox="0 0 256 256" aria-hidden="true"><rect x="8" y="8" width="240" height="240" rx="44" fill="#1E3A5F" stroke="rgba(255,255,255,.18)" stroke-width="8"/><circle cx="128" cy="128" r="66" fill="none" stroke="#3E5C82" stroke-width="32"/><path d="M128 62 A66 66 0 1 1 62 128" fill="none" stroke="#FFFFFF" stroke-width="32"/><circle cx="128" cy="128" r="16" fill="#FFFFFF"/></svg></div>
       <div>
         <div class="brand-name">Disk Cleaner</div>
         <div class="brand-sub" id="version"></div>
       </div>
     </div>
     <nav class="nav" id="nav">
-      <button data-page="clean" class="active"><span data-icon="sparkles"></span>Smart Clean</button>
+      <button data-page="clean" class="active"><span data-icon="clean"></span>Smart Clean</button>
       <button data-page="map"><span data-icon="grid"></span>Disk Map</button>
       <button data-page="files"><span data-icon="files"></span>Big &amp; Old Files</button>
       <button data-page="system"><span data-icon="cpu"></span>System Space</button>
@@ -112,6 +113,7 @@
 <div class="toasts" id="toasts"></div>
 <div class="tooltip hidden" id="tooltip"></div>
 <div id="modal-root"></div>
+<script src="bridge.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

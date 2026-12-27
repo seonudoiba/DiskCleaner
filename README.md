@@ -9,7 +9,8 @@ Every item says whether it is safe to delete and what happens if you do.
 
 ## Download
 
-**[Download DiskCleaner.exe](../../releases/latest)** from the latest release.
+**[Download Disk Cleaner](../../releases/latest)** from the latest release: either
+`DiskCleaner.exe` or `DiskCleaner-windows-x64.zip` (the same app, zipped).
 It's free and needs nothing else installed. It runs on Windows 10 and 11.
 
 Double-click **DiskCleaner.exe**. Windows SmartScreen may say "Windows protected
@@ -96,38 +97,44 @@ Light and dark themes follow Windows; switch them at the bottom of the sidebar.
 
 ## Run from source
 
-1. Install Python 3.10 or newer from https://www.python.org/downloads/windows/
-   (tick **Add python.exe to PATH**).
-2. Double-click **run.bat**. The first time, it installs
-   [pywebview](https://pywebview.flowrl.com/) (`pip install -r requirements.txt`).
-   You can also run `py DiskCleaner.py` (add `--debug` to open the web inspector).
+Disk Cleaner is written in Rust with [Tauri](https://tauri.app). The window is HTML
+shown in Microsoft Edge WebView2, which is part of Windows 10 and 11.
 
-The window is HTML shown in Microsoft Edge WebView2, which is part of Windows 10 and 11.
+1. Install Rust from https://rustup.rs and, when it asks, the Visual Studio C++ Build Tools.
+2. Double-click **run.bat** (or run `cargo run --manifest-path src-tauri/Cargo.toml`).
+   Add `--debug` to open the web inspector: `run.bat --debug`.
 
-## Build the .exe yourself
+## Build it yourself
 
-Double-click **build.bat**. It installs PyInstaller and pywebview and writes
-`dist\DiskCleaner.exe`, a single file that runs on any Windows 10/11 PC without Python.
+Double-click **build.bat**. It writes two files to `dist\`:
+
+- `DiskCleaner.exe`: a single file that runs on any Windows 10/11 PC.
+- `DiskCleaner-windows-x64.zip`: the same exe with this README and the license.
+  Some browsers and antivirus programs are less suspicious of a zip than of a bare exe.
 
 ## Tests
 
-`python -m unittest discover tests`
+`cargo test --manifest-path src-tauri/Cargo.toml`
 
-They cover the Safe to delete? rules, scanning totals, link handling, the largest-files
-list, cancel, access-denied folders, deleting (including read-only files), protected
-paths, `vssadmin` parsing, Smart Clean (age filter, links never followed, empty folders
-removed), the big/old file filters, duplicates (including hard links and the
-own-files-only rule) and unused project folders.
+They cover the Safe to delete? rules, protected paths, scanning totals, link and
+junction handling, the largest-files list, cancel, access-denied folders, deleting
+(including read-only files and junctions), `vssadmin` parsing, Smart Clean (age filter,
+links never followed, empty folders removed), the big/old file filters, duplicates
+(including hard links and the own-files-only rule), unused project folders and the
+PowerShell scripts behind System Space.
 
 ## Files
 
-- `DiskCleaner.py`: starts the window and connects the page to the Python code
-- `ui/`: the interface (`index.html`, `style.css`, `app.js`)
-- `cleanup.py`: Smart Clean, big/old/duplicate finders, System Space fixes
-- `diskcleaner_core.py`: scanning, safety rules, deleting, space checks
+- `ui/`: the interface (`index.html`, `style.css`, `app.js`; `bridge.js` connects it to Rust)
+- `src-tauri/src/main.rs`: opens the window
+- `src-tauri/src/api.rs`: everything the page can ask for
+- `src-tauri/src/scan.rs`: the parallel folder scan
+- `src-tauri/src/rules.rs`: safety rules, advice, deleting, the "where did my space go" list
+- `src-tauri/src/cleanup.rs`: Smart Clean, big/old/duplicate finders
+- `src-tauri/src/fixes.rs`: System Space fixes
+- `src-tauri/src/win.rs`: the Windows API calls
 - `assets/`: the app icon
-- `run.bat`, `build.bat`: run with Python / build the exe
-- `tests/`: unit tests
+- `run.bat`, `build.bat`: run from source / build the exe and zip
 - `LICENSE`: MIT license
 
 ## License

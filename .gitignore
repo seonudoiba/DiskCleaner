@@ -1,8 +1,9 @@
 # Build output
-build/
 dist/
-*.spec
+src-tauri/target/
+src-tauri/gen/
 
-# Python
+# Old Python build output
+build/
+*.spec
 __pycache__/
-*.pyc
