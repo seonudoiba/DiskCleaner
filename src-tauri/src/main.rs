@@ -6,6 +6,7 @@ mod cleanup;
 mod fixes;
 mod rules;
 mod scan;
+mod security;
 mod win;
 
 use serde_json::Value;

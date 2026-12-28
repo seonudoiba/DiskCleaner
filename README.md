@@ -66,6 +66,21 @@ happens if you delete it.
   date and the app's own rating. Paste it into ChatGPT, Claude or any AI chat to find out what
   the file is, whether it's safe to delete and what happens after you delete it.
 
+### Security Check
+Warning signs on your PC. It isn't an antivirus: Microsoft Defender does the malware
+scanning, and a clean result doesn't prove a file is safe. Nothing is changed or sent anywhere.
+- **Microsoft Defender**: whether it's on, when its virus definitions were updated, and the
+  threats it has found. **Quick scan with Defender** runs Defender's own quick scan, and
+  **Scan** (on any flagged file, startup program or Disk Map item) asks Defender to scan just that.
+- **Files that need a closer look**, in Downloads, Desktop, Documents and email attachments:
+  fake file types (`invoice.pdf.exe`), hidden text-direction characters, long runs of spaces
+  that hide a file's real type, scripts and shortcuts that arrived by download or email, Office files
+  with macros from the internet, and programs that aren't signed, or whose signature is broken.
+  Each shows where it was downloaded from, when Windows recorded that.
+- **Starts with Windows**: every startup entry (registry, Startup folders and scheduled tasks
+  that aren't Microsoft's own), who signed the program, and red flags such as hidden PowerShell
+  commands, programs running from Temp or Downloads, and copies of Windows file names outside Windows.
+
 ### System Space
 One-click fixes for space Windows keeps for itself, using Windows' own tools. Each
 fix says what it changes before it runs, and asks Windows for admin rights only when needed:

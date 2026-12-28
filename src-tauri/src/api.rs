@@ -6,6 +6,7 @@ use crate::cleanup::{self, CleanCategory, FileQuery};
 use crate::fixes;
 use crate::rules::{self, Prot, SAFE, UNKNOWN};
 use crate::scan::{self, BigFile, Found, Stats, Tree};
+use crate::security;
 use crate::win;
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -32,6 +33,9 @@ pub struct App {
     dup_cancel: Mutex<Arc<AtomicBool>>,
     space_cancel: Mutex<Arc<AtomicBool>>,
     deleting: AtomicBool,
+    sec_cancel: Mutex<Arc<AtomicBool>>,
+    defender_cancel: Mutex<Arc<AtomicBool>>,
+    defender_running: AtomicBool,
 }
 
 /// Cancel the job behind `slot` and give a fresh flag for the next one.
@@ -215,7 +219,7 @@ impl App {
             }
             "open_uri" => {
                 let u = arg(args, 0).as_str().unwrap_or("");
-                if u.starts_with("ms-settings:") || u == "cleanmgr.exe" {
+                if u.starts_with("ms-settings:") || u.starts_with("windowsdefender:") || u == "cleanmgr.exe" || u == "taskschd.msc" {
                     win::shell_open(u);
                 }
                 Ok(Value::Null)
@@ -341,6 +345,51 @@ impl App {
                     }
                 });
                 Ok(json!(true))
+            }
+            "security_check" => {
+                let cancel = renew(&self.sec_cancel);
+                let h1 = h.clone();
+                std::thread::spawn(move || emit(&h1, "sec_defender", security::defender_status()));
+                let (h2, c2) = (h.clone(), cancel.clone());
+                std::thread::spawn(move || {
+                    let items = security::check_files(&c2);
+                    if !c2.load(Ordering::Relaxed) {
+                        emit(&h2, "sec_files", json!({"items": items}));
+                    }
+                });
+                let h3 = h.clone();
+                std::thread::spawn(move || {
+                    let r = security::check_startup();
+                    if !cancel.load(Ordering::Relaxed) {
+                        emit(&h3, "sec_startup", match r { Ok(items) => json!({"items": items}), Err(e) => json!({"error": e}) });
+                    }
+                });
+                Ok(json!(true))
+            }
+            "defender_status" => {
+                let h = h.clone();
+                std::thread::spawn(move || emit(&h, "sec_defender", security::defender_status()));
+                Ok(json!(true))
+            }
+            "defender_scan" => {
+                if self.defender_running.swap(true, Ordering::SeqCst) {
+                    return Ok(json!(false));
+                }
+                let target = arg(args, 0).as_str().map(String::from).filter(|p| !p.is_empty());
+                let cancel = renew(&self.defender_cancel);
+                let (me, h) = (self.clone(), h.clone());
+                std::thread::spawn(move || {
+                    let r = security::defender_scan(target.as_deref(), &cancel);
+                    me.defender_running.store(false, Ordering::SeqCst);
+                    emit(&h, "defender_scan_done", json!({"path": target, "ok": r.ok, "code": r.code, "threats": r.threats,
+                        "output": tail_chars(&r.output, 4000), "cancelled": r.cancelled}));
+                    emit(&h, "sec_defender", security::defender_status());
+                });
+                Ok(json!(true))
+            }
+            "cancel_defender_scan" => {
+                self.defender_cancel.lock().unwrap().store(true, Ordering::Relaxed);
+                Ok(Value::Null)
             }
             _ => Err(format!("Unknown action: {method}")),
         }

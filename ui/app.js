@@ -145,6 +145,7 @@ const S = {
   files: { tab: "big", minSize: 100 * MB, age: 0, types: new Set(), text: "", rows: null, checked: new Map(), sort: { key: "size", dir: -1 }, loading: false },
   dup: { groups: null, running: false, progress: null, checked: new Map() },
   dev: { rows: null, checked: new Map(), sort: { key: "size", dir: -1 } },
+  sec: { started: false, defender: null, files: null, startup: null, startupError: null, scanning: null, scanResults: {}, showAll: false },
   sys: { fixes: null, loading: false, running: {}, results: {}, space: [], spaceDone: false, spaceStarted: false, open: new Set() },
 };
 
@@ -194,6 +195,7 @@ function showPage(p) {
   if (p === "map") renderMap();
   if (p === "files") renderFiles();
   if (p === "system") enterSystem();
+  if (p === "security") enterSecurity();
   renderSelbar();
 }
 
@@ -277,11 +279,39 @@ function askItem(t) {
   if (src === "dev") { const r = S.dev._shown[i]; return [{ ...r, isDir: true, mtime: r.lastUsed }, [`Project folder: ${r.project}`]]; }
   if (src === "dup") { const g = S.dup._shown[i], f = g.files[+t.dataset.f]; return [{ size: g.size, ...f }, [`Copies: this file has ${g.files.length} identical copies on my PC (same content, checked by hash): ${g.files.map((x) => x.path).join("; ")}`]]; }
   if (src === "map") return [S.map.focus || S.map.data.node];
+  if (src === "sec") {
+    const f = S.sec.files[i];
+    return [f, [...(f.downloaded ? [`Downloaded from: ${f.from || f.referrer || "the internet (Windows marked it as downloaded)"}`] : []),
+      ...(sigText(f) ? [`Digital signature: ${sigText(f)}`] : []), `Found in: ${f.place}`], "file"];
+  }
+  if (src === "start") {
+    const s = S.sec.startup[i];
+    return [null, [`Name: ${s.name}`, `Starts with Windows through: ${s.where}${s.off ? " (currently turned off)" : ""}`, `Command: ${s.command}`,
+      `Program: ${s.path}${s.exists ? "" : " (this file no longer exists)"}`, ...(sigText(s) ? [`Digital signature: ${sigText(s)}`] : []),
+      ...(s.author ? [`Task author: ${s.author}`] : [])], "startup", s.flags];
+  }
   return [];
 }
+// The security version: is this malware or phishing, and what should I do?
+function securityPrompt(it, extra, kind, flags) {
+  const facts = it ? [`Name: ${it.name}`, `Full path: ${it.path}`, ...(it.size != null ? [`Size: ${fmt(it.size)}`] : []),
+    ...(it.mtime ? [`Last modified: ${dateStr(it.mtime)}`] : []), ...extra] : extra;
+  const warn = (flags || []).map((f) => `- ${f.title}: ${f.detail}`);
+  const what = kind === "startup" ? "program that starts with Windows" : "file";
+  return `I ran a security check on my Windows PC and it flagged this ${what}. I want to know whether it's dangerous.
+
+${facts.join("\n")}
+${warn.length ? `\nWarning signs the check found:\n${warn.join("\n")}\n` : ""}
+Please answer in plain language:
+1. What is this ${kind === "startup" ? "program" : "file"}, and who makes it?
+2. Do these warning signs mean it could be malware or a phishing file, or is there a normal explanation?
+3. What should I do now${kind === "startup" ? " (keep it, turn it off, or uninstall the app)" : " (keep it, delete it, or scan it)"}? If I've already opened or run it, what should I check?
+4. If I ${kind === "startup" ? "turn it off" : "delete it"}, what happens afterwards? Will anything stop working?`;
+}
 A["ask-ai"] = (t) => {
-  const [it, extra] = askItem(t);
-  if (it) copy(askPrompt(it, extra), "Question copied", "Paste it into ChatGPT, Claude or any AI chat.");
+  const [it, extra, kind, flags] = askItem(t);
+  const text = kind ? securityPrompt(it, extra, kind, flags || (it && it.flags)) : it ? askPrompt(it, extra) : "";
+  if (text) copy(text, "Question copied", "Paste it into ChatGPT, Claude or any AI chat.");
 };
 const askBtn = (src, i, more = "") =>
   `<button class="btn icon sm ghost ask-act" data-act="ask-ai" data-src="${src}" data-i="${i}" ${more} title="Copy a ready-made question to ask an AI what this is and whether it's safe to delete">${icon("ask")}</button>`;
@@ -786,6 +816,8 @@ function renderDetails() {
     <div class="d-actions">
       <button class="btn sm" data-act="open-path" data-path="${esc(it.path)}">${icon("open")}Open</button>
       <button class="btn sm" data-act="copy-path" data-path="${esc(it.path)}">${icon("copy")}Copy path</button>
+      ${it.kind !== "other" && !isRoot ? (S.sec.scanning === it.path ? `<button class="btn sm full" data-act="def-stop"><span class="spinner"></span>Defender is scanning… Stop</button>`
+        : `<button class="btn sm full" data-act="def-scan" data-path="${esc(it.path)}" ${S.sec.scanning ? "disabled" : ""}>${icon("shield")}Scan with Defender</button>`) : ""}
       ${it.kind !== "other" && !isRoot ? `<button class="btn sm full" data-act="ask-ai" data-src="map" data-i="0" title="Copy a ready-made question to ask an AI what this is and whether it's safe to delete">${icon("ask")}Copy question for AI</button>` : ""}
       ${f && f.kind === "dir" && f.id ? `<button class="btn sm full" data-act="map-open" data-id="${f.id}">${icon("grid")}Look inside</button>` : ""}
       ${canDelete ? `<button class="btn sm" data-act="del-focus">${icon("recycle")}Recycle</button>
@@ -901,6 +933,7 @@ async function afterDelete(deleted) {
   }
   if (S.files.rows) S.files.rows = S.files.rows.filter((f) => !gone(f.path));
   if (S.dev.rows) S.dev.rows = S.dev.rows.filter((f) => !gone(f.path));
+  if (S.sec.files) { S.sec.files = S.sec.files.filter((f) => !gone(f.path)); if (S.page === "security") renderSecurity(); }
   if (S.map.focus && gone(S.map.focus.path)) S.map.focus = null;
   if (S.map.data) {
     const d = await call("children", S.map.data.node.id, 2);
@@ -1241,6 +1274,176 @@ A["space-map"] = async (t) => {
 };
 
 // ================================================================ keyboard
+// ================================================================ SECURITY CHECK
+// Warning signs, not an antivirus: Microsoft Defender does the malware detection.
+const THREAT_STATUS = { 0: "Unknown", 1: "Detected", 2: "Cleaned", 3: "Quarantined", 4: "Removed", 5: "Allowed", 6: "Blocked",
+  102: "Quarantine failed", 103: "Removal failed", 104: "Allow failed", 105: "Abandoned", 107: "Block failed" };
+const SEVERITY = { 1: "Low", 2: "Moderate", 4: "High", 5: "Severe" };
+const SEC_LEVEL = { high: ["Dont", "Warning"], medium: ["Caution", "Check"], low: ["Unknown", "Note"], ok: ["Safe", "Looks fine"] };
+const secPill = (lvl) => { const [c, t] = SEC_LEVEL[lvl] || SEC_LEVEL.low; return `<span class="pill ${c}">${t}</span>`; };
+const sigText = (r) => ({ Valid: r.signer ? `Signed by ${r.signer}` : "Signed", NotSigned: "Not signed", HashMismatch: "Signature broken",
+  NotTrusted: "Signature not trusted", UnknownError: "Signature not trusted" })[r.sigStatus] || "";
+const hostOf = (u) => { try { return new URL(u).host; } catch { return u || ""; } };
+const cleanRes = (r) => String(r).replace(/^[a-z]+:_/i, "");
+
+function startSecurity() {
+  Object.assign(S.sec, { defender: null, files: null, startup: null, startupError: null, started: true });
+  renderSecurity();
+  call("security_check");
+}
+function enterSecurity() {
+  if (!S.sec.started) startSecurity(); else renderSecurity();
+}
+on("sec_defender", (d) => { S.sec.defender = d; if (S.page === "security") renderSecurity(); });
+on("sec_files", (r) => { S.sec.files = r.items || []; if (S.page === "security") renderSecurity(); });
+on("sec_startup", (r) => { S.sec.startup = r.items || []; S.sec.startupError = r.error || null; if (S.page === "security") renderSecurity(); });
+
+async function defenderScan(path) {
+  if (S.sec.scanning) { toast("info", "Defender is already scanning. Wait for it to finish, or stop it on the Security Check page."); return; }
+  const ok = await call("defender_scan", path || null);
+  if (!ok) { toast("info", "Defender is already scanning."); return; }
+  S.sec.scanning = path || "quick";
+  rerenderSecurityBits();
+  toast("info", path ? `Defender is scanning ${path.split("\\").pop()}…` : "Defender quick scan started. This usually takes a few minutes.");
+}
+function rerenderSecurityBits() {
+  if (S.page === "security") renderSecurity();
+  if (S.page === "map" && S.map.data) renderDetails();
+}
+on("defender_scan_done", (r) => {
+  const key = r.path || "quick";
+  S.sec.scanning = null;
+  if (!r.cancelled) S.sec.scanResults[key] = r;
+  const what = r.path ? esc(r.path.split("\\").pop()) : "the quick scan";
+  if (r.cancelled) toast("info", "Defender scan stopped.");
+  else if (r.threats.length) {
+    modal({ icon: "alert", tone: "danger", title: `Defender found ${r.threats.length} threat${r.threats.length > 1 ? "s" : ""}`,
+      text: `In ${what}. Defender deals with threats the way its settings say, usually by quarantining them. Windows Security shows what it did.`,
+      body: `<div class="m-list">${r.threats.map((t) => `<div class="m-item"><div class="p">${esc(t)}</div></div>`).join("")}</div>`,
+      buttons: [{ label: "Close", value: false }, { label: "Open Windows Security", cls: "primary", icon: "shield", value: true }] })
+      .then((v) => { if (v) call("open_uri", "windowsdefender://threat/"); });
+  } else if (!r.ok) {
+    modal({ icon: "alert", tone: "warn", title: "Defender couldn't finish the scan",
+      text: S.sec.defender && S.sec.defender.status && !S.sec.defender.status.antivirus
+        ? "Microsoft Defender isn't the active antivirus on this PC. Scan with the antivirus you use instead." : `Defender stopped with code ${r.code}.`,
+      body: r.output ? `<pre class="m-pre">${esc(r.output)}</pre>` : "", buttons: [{ label: "OK", cls: "primary", value: true }] });
+  } else toast("ok", r.path ? `Defender found no threats in ${what}.` : "Defender's quick scan found no threats.", 6000);
+  rerenderSecurityBits();
+});
+A["def-scan"] = (t) => defenderScan(t.dataset.path || null);
+A["def-stop"] = () => call("cancel_defender_scan");
+A["sec-refresh"] = () => startSecurity();
+A["sec-open"] = (t) => call("open_uri", t.dataset.uri);
+A["sec-recycle"] = (t) => { const r = S.sec.files[+t.dataset.i]; deleteItems([{ path: r.path, size: r.size }], false); };
+A["sec-more"] = () => { S.sec.showAll = !S.sec.showAll; renderSecurity(); };
+
+function scanBtn(path, label = "Scan") {
+  const busy = S.sec.scanning === path;
+  return busy ? `<button class="btn sm" data-act="def-stop" title="Stop the scan"><span class="spinner"></span>Scanning…</button>`
+    : `<button class="btn sm" data-act="def-scan" data-path="${esc(path)}" ${S.sec.scanning ? "disabled" : ""} title="Ask Microsoft Defender to scan this">${icon("shield")}${label}</button>`;
+}
+function scanNote(path) {
+  const r = S.sec.scanResults[path];
+  if (!r) return "";
+  return r.threats.length ? `<span class="badge bad">${icon("alert")}Defender found ${esc(r.threats.join(", "))}</span>`
+    : r.ok ? `<span class="badge good">${icon("check")}Defender: no threats</span>` : `<span class="badge">Scan didn't finish</span>`;
+}
+const flagList = (flags) => flags.map((f) => `<div class="sec-flag ${f.level}"><b>${esc(f.title)}.</b> ${esc(f.detail)}</div>`).join("");
+
+function defenderCell() {
+  const d = S.sec.defender;
+  if (!d) return `<div class="sec-status"><div class="hero-label">Microsoft Defender</div><span class="skeleton" style="width:180px;height:20px"></span><br><span class="skeleton" style="width:240px;margin-top:10px"></span></div>`;
+  const st = d.status;
+  const other = (d.av || []).filter((a) => !a.defender && a.on);
+  let tone, title, sub = [];
+  if (!st) { tone = "warn"; title = other.length ? `${esc(other[0].name)} protects this PC` : "Defender's status isn't available"; if (!other.length && d.statusError) sub.push(esc(d.statusError)); }
+  else if (!st.antivirus || !st.service) { tone = other.length ? "ok" : "bad"; title = other.length ? `${esc(other[0].name)} protects this PC` : "Microsoft Defender is off"; if (other.length) sub.push("Microsoft Defender is switched off because another antivirus is in charge."); }
+  else if (!st.realtime) { tone = "bad"; title = "Real-time protection is off"; sub.push("Defender won't catch threats as they arrive. Turn it on in Windows Security."); }
+  else { tone = "ok"; title = "Microsoft Defender is on"; }
+  if (st && st.antivirus) {
+    if (st.sigUpdated) sub.push(`Virus definitions updated ${ago(st.sigUpdated)}`);
+    const last = Math.max(st.quickScan || 0, st.fullScan || 0);
+    sub.push(last ? `last scan ${ago(last)}` : "never scanned");
+  }
+  return `<div class="sec-status ${tone}"><div class="hero-label">Microsoft Defender</div>
+    <div class="sec-title">${icon(tone === "ok" ? "shield" : "alert")}${title}</div><div class="hero-sub">${sub.join(" · ")}</div></div>`;
+}
+
+function renderSecurity() {
+  const el = $("#sec-body");
+  if (!el) return;
+  const X = S.sec, d = X.defender;
+  const files = X.files, start = X.startup;
+  const toCheck = start ? start.filter((s) => s.level !== "ok") : [];
+  const fileWarn = files ? files.filter((f) => f.level === "high").length : 0;
+  const count = (v, sk) => v == null ? `<span class="skeleton" style="width:${sk}px;height:28px"></span>` : v;
+  const canScan = d && d.scanner && d.status && d.status.antivirus;
+  const quick = X.scanning === "quick"
+    ? `<div class="running"><span class="spinner"></span>Defender quick scan running…</div><button class="btn" data-act="def-stop">${icon("stop")}Stop scan</button>`
+    : `<button class="btn primary" data-act="def-scan" ${canScan && !X.scanning ? "" : "disabled"}>${icon("shield")}Quick scan with Defender</button>`;
+  let html = `<div class="card hero sec-hero">${defenderCell()}
+      <div><div class="hero-label">Files to look at</div><div class="hero-big">${count(files && files.length, 40)}</div>
+        <div class="hero-sub">${files == null ? "Checking…" : fileWarn ? `<b style="color:var(--dont)">${fileWarn} with strong warning signs</b>` : files.length ? "No strong warning signs" : "Nothing suspicious found"}</div></div>
+      <div><div class="hero-label">Starts with Windows</div><div class="hero-big">${count(start && start.length, 40)}</div>
+        <div class="hero-sub">${start == null ? "Checking…" : toCheck.length ? `${toCheck.length} to check` : "All look fine"}</div></div>
+      <div class="hero-cta">${quick}<button class="link" data-act="sec-open" data-uri="windowsdefender:">Open Windows Security</button></div></div>
+    <p class="faint sec-note">${icon("info")}This looks for warning signs. It isn't an antivirus: Microsoft Defender does the malware scanning. A clean result doesn't prove a file is safe.</p>`;
+  if (X.scanResults.quick && !X.scanning) html += `<div class="sec-quick">${scanNote("quick")}</div>`;
+
+  // ---- threats Defender found
+  const threats = d && d.threats;
+  html += `<div class="section-title">Threats Defender found <span class="count">${threats ? threats.length : ""}</span></div>`;
+  if (!d) html += `<div class="card card-pad"><span class="skeleton" style="width:60%"></span></div>`;
+  else if (d.threatsError) html += `<div class="card card-pad muted">${/denied|access|privileg|0x80070005/i.test(d.threatsError) && !S.info.admin
+      ? `Defender only shows its history to administrators. <button class="link" data-act="restart-admin">Restart as admin</button> to see it.` : `Couldn't read Defender's history: ${esc(d.threatsError)}`}</div>`;
+  else if (!threats.length) html += `<div class="card card-pad sec-empty">${icon("check")}Defender hasn't found any threats on this PC.</div>`;
+  else html += `<div class="card">${threats.slice().sort((a, b) => (b.time || 0) - (a.time || 0)).map((t) => {
+      const status = THREAT_STATUS[t.status] || "Unknown";
+      const handled = [2, 3, 4, 6].includes(t.status);
+      const res = (t.resources || []).map(cleanRes);
+      return `<div class="sec-row"><div>${handled ? `<span class="pill Safe">${esc(status)}</span>` : `<span class="pill Dont">${esc(status)}</span>`}</div>
+        <div class="sec-main"><div class="nm">${esc(t.name)}</div>
+          ${res.length ? `<div class="sub mono" title="${esc(res.join("\n"))}">${esc(res[0])}${res.length > 1 ? ` and ${res.length - 1} more` : ""}</div>` : ""}
+          ${!handled ? `<div class="sec-flag ${t.status === 5 ? "medium" : "high"}">${t.status === 5 ? "<b>You allowed this.</b> Defender won't block it. Remove it from the allowed list in Windows Security if you aren't sure." : "<b>Defender couldn't deal with this.</b> Open Windows Security to finish removing it."}</div>` : ""}</div>
+        <div class="sec-meta">${SEVERITY[t.severity] ? `${SEVERITY[t.severity]} severity<br>` : ""}${t.time ? `<span title="${esc(dateStr(t.time))}">${ago(t.time)}</span>` : ""}</div>
+        <div class="sec-acts"><button class="btn sm" data-act="sec-open" data-uri="windowsdefender://threat/">${icon("open")}Details</button></div></div>`;
+    }).join("")}</div>`;
+
+  // ---- files with red flags
+  html += `<div class="section-title">Files that need a closer look <span class="count">${files ? files.length : ""}</span></div>`;
+  if (files == null) html += `<div class="card card-pad"><div class="row-flex"><span class="spinner"></span>Checking Downloads, Desktop, Documents and email attachments…</div></div>`;
+  else if (!files.length) html += `<div class="card card-pad sec-empty">${icon("check")}No warning signs in your Downloads, Desktop, Documents or email attachments.</div>`;
+  else html += `<div class="card">${files.map((f, i) => `<div class="sec-row">
+      <div>${secPill(f.level)}</div>
+      <div class="sec-main"><div class="nm" title="${esc(f.path)}">${esc(f.name)}</div><div class="sub" title="${esc(f.folder)}">${esc(f.place)} · ${esc(f.folder)}</div>
+        ${flagList(f.flags)}${scanNote(f.path)}</div>
+      <div class="sec-meta">${f.downloaded ? `From <b title="${esc(f.from || f.referrer)}">${esc(hostOf(f.from || f.referrer) || "the internet")}</b><br>` : ""}${sigText(f) ? `${esc(sigText(f))}<br>` : ""}${fmt(f.size)} · ${ago(f.mtime)}</div>
+      <div class="sec-acts">${scanBtn(f.path)}${askBtn("sec", i)}
+        <button class="btn icon sm ghost" data-act="open-path" data-path="${esc(f.path)}" title="Show in Explorer">${icon("open")}</button>
+        <button class="btn icon sm ghost" data-act="sec-recycle" data-i="${i}" title="Move to the Recycle Bin">${icon("recycle")}</button></div></div>`).join("")}</div>`;
+
+  // ---- startup programs
+  html += `<div class="section-title">Starts with Windows <span class="count">${start ? start.length : ""}</span><div class="grow"></div>
+    <button class="link" data-act="sec-open" data-uri="ms-settings:startupapps">Startup apps</button><button class="link" data-act="sec-open" data-uri="taskschd.msc">Task Scheduler</button></div>`;
+  if (start == null) html += `<div class="card card-pad"><div class="row-flex"><span class="spinner"></span>Reading startup programs and scheduled tasks…</div></div>`;
+  else if (X.startupError) html += `<div class="card card-pad muted">Couldn't read the startup list: ${esc(X.startupError)}</div>`;
+  else {
+    const shown = X.showAll ? start : toCheck;
+    const rest = start.length - toCheck.length;
+    html += `<div class="card">${shown.map((s) => { const i = start.indexOf(s); return `<div class="sec-row ${s.off ? "off" : ""}">
+        <div>${secPill(s.level)}</div>
+        <div class="sec-main"><div class="nm">${esc(s.name)}${s.off ? ` <span class="badge">Turned off</span>` : ""}</div>
+          <div class="sub mono" title="${esc(s.command)}">${esc(s.command)}</div>${flagList(s.flags)}${scanNote(s.path)}</div>
+        <div class="sec-meta">${esc(s.where)}${sigText(s) ? `<br>${esc(sigText(s))}` : ""}</div>
+        <div class="sec-acts">${s.exists ? scanBtn(s.path) : ""}${askBtn("start", i)}
+          ${s.exists ? `<button class="btn icon sm ghost" data-act="open-path" data-path="${esc(s.path)}" title="Show in Explorer">${icon("open")}</button>` : ""}</div></div>`; }).join("")}
+      ${!shown.length ? `<div class="card-pad sec-empty">${icon("check")}Everything that starts with Windows is signed and runs from a normal place.</div>` : ""}
+      ${rest ? `<div class="sec-more"><button class="link" data-act="sec-more">${X.showAll ? "Show only items to check" : `Show ${rest} more that look fine`}</button></div>` : ""}</div>
+      <p class="faint" style="margin:8px 2px 0;font-size:12.5px">To stop something starting with Windows, turn it off in <b>Startup apps</b> or, for scheduled tasks, in <b>Task Scheduler</b>.</p>`;
+  }
+  el.innerHTML = html;
+}
+
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     if (modalOpen()) { closeModal(null); return; }

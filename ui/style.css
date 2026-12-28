@@ -607,3 +607,41 @@ tr:hover .row-act { opacity: 1; }
 /* "Ask AI" question button on file rows: always visible but quiet, so people find it */
 .ask-act { opacity: .55; transition: opacity .1s; }
 tr:hover .ask-act, .dup-row:hover .ask-act, .ask-act:focus-visible { opacity: 1; }
+
+/* ================================================================ Security Check */
+.sec-hero { grid-template-columns: minmax(280px, 1.4fr) 1fr 1fr auto; }
+.sec-status .sec-title { display: flex; align-items: center; gap: 9px; font-size: 19px; font-weight: 600; letter-spacing: -.01em; margin-top: 2px; }
+.sec-status .sec-title svg { width: 22px; height: 22px; flex: none; }
+.sec-status.ok .sec-title svg { color: var(--safe); }
+.sec-status.warn .sec-title svg { color: var(--caution); }
+.sec-status.bad .sec-title svg { color: var(--dont); }
+.sec-status.bad .sec-title { color: var(--dont); }
+.sec-hero .running { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.sec-note { display: flex; align-items: center; gap: 7px; margin: 10px 2px 0; font-size: 12.5px; }
+.sec-note svg { width: 14px; height: 14px; flex: none; }
+.sec-quick { margin: 8px 2px 0; }
+.sec-row { display: grid; grid-template-columns: 92px minmax(0, 1fr) 210px auto; gap: 16px; align-items: start; padding: 14px 18px; border-bottom: 1px solid var(--border); }
+.sec-row:last-child { border-bottom: 0; }
+.sec-row:hover { background: var(--panel-2); }
+.sec-row.off .nm, .sec-row.off .sub { opacity: .65; }
+.sec-row .pill { margin-top: 1px; }
+.sec-main { min-width: 0; }
+.sec-main .nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sec-main .sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sec-main .badge { margin-top: 8px; }
+.sec-flag { font-size: 13px; line-height: 1.5; margin-top: 8px; padding-left: 10px; border-left: 2px solid var(--border-strong); color: var(--muted); }
+.sec-flag b { color: var(--text); font-weight: 600; }
+.sec-flag.high { border-left-color: var(--dont); }
+.sec-flag.medium { border-left-color: var(--caution); }
+.sec-meta { font-size: 12.5px; color: var(--muted); line-height: 1.6; overflow-wrap: anywhere; }
+.sec-meta b { color: var(--text); font-weight: 500; }
+.sec-acts { display: flex; gap: 4px; align-items: center; justify-content: flex-end; white-space: nowrap; }
+.sec-acts .ask-act { opacity: 1; }
+.sec-empty { display: flex; align-items: center; gap: 9px; color: var(--muted); }
+.sec-empty svg { width: 16px; height: 16px; color: var(--safe); flex: none; }
+.sec-more { padding: 10px 18px; border-top: 1px solid var(--border); }
+.section-title .link { text-transform: none; letter-spacing: 0; font-size: 12.5px; font-weight: 500; margin-left: 12px; }
+.badge.good { background: var(--safe-soft); color: var(--safe); }
+.badge.bad { background: var(--dont-soft); color: var(--dont); }
+.m-pre { max-height: 220px; overflow: auto; font-size: 12px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 4px; padding: 10px; white-space: pre-wrap; }
+@media (max-width: 1180px) { .sec-row { grid-template-columns: 84px minmax(0, 1fr) auto; } .sec-meta { display: none; } }
